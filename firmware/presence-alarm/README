@@ -1,0 +1,85 @@
+# Firmware — ESP32-CAM (PlatformIO)
+
+Firmware que roda na ESP32-CAM: monitora a saída digital do HLK-LD2420 e, ao detectar presença, captura uma foto e envia para a API.
+
+## Hardware necessário
+
+- ESP32-CAM (módulo AI-Thinker é o mais comum/barato)
+- Sensor de presença HLK-LD2420
+- Adaptador FTDI / USB-Serial (ex: FT232RL ou CP2102) — **a ESP32-CAM não tem USB própria**
+- Protoboard e jumpers
+- Fonte externa 5V (a saída USB do FTDI geralmente não fornece corrente suficiente para a câmera durante o upload/boot)
+
+## Ligações (wiring)
+
+| ESP32-CAM        | Adaptador FTDI (só durante upload) |
+|-------------------|--------------------------------------|
+| 5V                | VCC (5V)                             |
+| GND               | GND                                  |
+| U0R (RX)          | TX                                   |
+| U0T (TX)          | RX                                   |
+| GPIO0             | GND (só ao entrar em modo de upload) |
+
+| ESP32-CAM  | HLK-LD2420      |
+|-------------|------------------|
+| 5V          | VCC              |
+| GND         | GND              |
+| GPIO13      | OT1 (saída digital de presença) |
+
+Veja `docs/wiring-diagram.svg` na raiz do repositório para o diagrama completo.
+
+> ⚠️ **Modo de upload:** a ESP32-CAM só entra em modo de gravação se o **GPIO0 estiver aterrado (GND) no momento do reset**. Fluxo: conecte GPIO0 ao GND → pressione o botão RST (ou desconecte/reconecte a alimentação) → inicie o upload pelo PlatformIO → quando terminar, **desconecte o GPIO0 do GND** e reinicie de novo para rodar o firmware normalmente.
+
+## Instalando o PlatformIO
+
+Opção mais simples: extensão **PlatformIO IDE** no VS Code.
+
+```bash
+# ou via linha de comando (Python precisa estar instalado)
+pip install platformio
+```
+
+## Configurando o projeto
+
+1. Edite `include/config.h`:
+   - `WIFI_SSID` / `WIFI_PASSWORD`
+   - `API_BASE_URL` → IP da máquina rodando a API (ex: `http://192.168.1.100:3000`)
+   - `DEVICE_API_KEY` → mesmo valor definido no `.env` da API (se estiver usando)
+
+2. Edite `platformio.ini` e ajuste `upload_port` / `monitor_port` para a porta serial do seu adaptador FTDI.
+
+## Compilando e gravando
+
+Pelo VS Code (com a extensão PlatformIO):
+- Ícone de "check" (✔) na barra inferior → **Build**
+- Ícone de "seta" (→) na barra inferior → **Upload**
+- Ícone de "tomada" → **Monitor Serial**
+
+Ou via terminal, dentro da pasta `firmware/`:
+
+```bash
+# Compilar
+pio run
+
+# Gravar na placa (lembre de aterrar o GPIO0 antes de resetar)
+pio run --target upload
+
+# Abrir o monitor serial (para ver os logs)
+pio device monitor
+```
+
+## Testando
+
+1. Depois de gravar, desconecte o GPIO0 do GND e reinicie a placa.
+2. Abra o monitor serial (`pio device monitor`) — você deve ver a conexão Wi-Fi e "Sistema pronto. Monitorando presença...".
+3. Aproxime-se do HLK-LD2420 (dentro da faixa configurada nele) e observe o log "Presença detectada... Capturando foto...".
+4. Confira no terminal da API (`npm run dev`) se o evento chegou e se o alerta foi disparado.
+
+## Problemas comuns
+
+| Sintoma | Causa provável |
+|---|---|
+| Upload falha com timeout | GPIO0 não está aterrado no momento do reset, ou porta serial errada |
+| Placa reinicia em loop (`brownout detector triggered`) | Alimentação insuficiente — use fonte externa 5V, não a saída do FTDI |
+| Câmera não inicializa (`0x105`/`0x20001`) | Fonte fraca, cabo da câmera mal encaixado, ou pinos errados no `config.h` |
+| Foto nunca é enviada | `PRESENCE_PIN` não corresponde à saída OT1 do LD2420, ou o sensor não está configurado para presença naquela distância |
