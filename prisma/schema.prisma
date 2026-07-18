@@ -1,0 +1,43 @@
+// Schema do banco de dados
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum DeviceType {
+  RADAR
+  CAMERA
+}
+
+enum AlertStatus {
+  PENDING
+  NOTIFIED
+  FAILED
+}
+
+model Event {
+  id         String     @id @default(uuid())
+  deviceType DeviceType
+  deviceId   String     // identificador do ESP32/sensor (ex: "esp32-cam-01")
+  distanceCm Float?     // preenchido quando vem do radar HLK-LD2420
+  imagePath  String?    // caminho da imagem salva, quando vem da câmera
+  metadata   String?    // JSON serializado com dados extras do sensor
+  createdAt  DateTime   @default(now())
+
+  alert      Alert?
+}
+
+model Alert {
+  id          String      @id @default(uuid())
+  event       Event       @relation(fields: [eventId], references: [id])
+  eventId     String      @unique
+  message     String
+  status      AlertStatus @default(PENDING)
+  webhookSent Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+}
